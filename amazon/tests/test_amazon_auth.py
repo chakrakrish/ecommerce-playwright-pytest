@@ -1,7 +1,7 @@
 """Amazon.in – sign-up validation and login.
 
 New-user sign-up is NOT completed on Amazon: it sends an OTP to a real mobile number.
-Only form validation is tested here (no OTP is ever requested). Full sign-up is covered
+Only validation is tested here: nothing is ever entered into the create-account form, so no OTP is requested. Full sign-up is covered
 in the automationexercise suite.
 """
 import re
@@ -19,13 +19,15 @@ DATA = amazon_data()
 
 
 def _open_create_account(page) -> CreateAccountPage:
+    """Sign-in page -> an email that has no account -> 'Proceed to create an account' (no OTP at this point)."""
     header = AmazonHeader(page)
     header.open("/")
     header.go_to_sign_in()
     signin = SignInPage(page)
-    signin.click(signin.create_account, "Create your Amazon account")
+    signin.submit_email(f"{DATA['unknown_email_prefix']}.{uuid.uuid4().hex[:10]}@example.com")
+    signin.click(signin.proceed_to_create, "Proceed to create an account")
     form = CreateAccountPage(page)
-    expect(form.name).to_be_visible()
+    expect(form.heading).to_be_visible()
     return form
 
 
@@ -38,21 +40,26 @@ def test_amazon_signup_requires_all_fields(guest_page):
 
     expect(form.name_missing).to_be_visible()
     expect(form.mobile_missing).to_be_visible()
-    expect(form.password_missing).to_be_visible()
     expect(form.otp_screen).to_have_count(0)
+    expect(guest_page).to_have_url(re.compile(r"/ap/register"))
 
 
 @allure.feature("Amazon – Authentication")
 @pytest.mark.negative
-def test_amazon_signup_rejects_short_password(guest_page):
-    """Amazon sign-up rejects a password shorter than 6 characters before any OTP is sent."""
-    bad = DATA["invalid_signup"]
-    form = _open_create_account(guest_page)
-    form.fill_form(bad["name"], bad["mobile"], bad["password"])
-    form.press_submit()
+@pytest.mark.parametrize("value, alert", [
+    ("", "empty_error"),
+    ("not-an-email", "invalid_email_error"),
+], ids=["empty", "malformed_email"])
+def test_amazon_signin_rejects_invalid_identifier(guest_page, value, alert):
+    """Sign-in/sign-up entry rejects an empty or malformed email before anything is sent."""
+    header = AmazonHeader(guest_page)
+    header.open("/")
+    header.go_to_sign_in()
+    signin = SignInPage(guest_page)
+    signin.submit_email(value)
 
-    expect(form.password_invalid.or_(form.mobile_invalid)).to_be_visible()
-    expect(form.otp_screen).to_have_count(0)
+    expect(getattr(signin, alert)).to_be_visible()
+    expect(guest_page.locator("#ap_password")).to_have_count(0)
 
 
 @allure.feature("Amazon – Authentication")

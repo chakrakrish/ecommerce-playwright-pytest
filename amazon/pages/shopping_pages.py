@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 from amazon.pages.base import AmazonPage, parse_inr
@@ -34,13 +35,16 @@ class SearchResultsPage(AmazonPage):
 class ProductPage(AmazonPage):
     def __init__(self, page):
         super().__init__(page)
-        self.title = page.locator("#productTitle")
+        self.title = page.locator("span#productTitle")
         self.price = page.locator(
             "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen, "
             "#corePrice_feature_div .a-price .a-offscreen, #corePrice_desktop .a-offscreen"
         ).first
         self.add_to_cart_button = page.locator("#add-to-cart-button")
         self.added_confirmation = page.get_by_text(re.compile(r"Added to (Cart|cart)")).first
+        # Optional upsell dialog ("Add to your order": extended warranty). Always declined.
+        self.upsell_dialog = page.get_by_role("dialog", name="Add to your order")
+        self.upsell_decline = self.upsell_dialog.get_by_role("button", name="No thanks")
         # Never clicked: '#buy-now-button' (1-click purchase) – also blocked by the order guard.
 
     def product_title(self) -> str:
@@ -51,7 +55,15 @@ class ProductPage(AmazonPage):
 
     def add_to_cart(self) -> None:
         self.click(self.add_to_cart_button, "Add to Cart")
-        expect(self.added_confirmation).to_be_visible()
+        # Amazon either confirms directly or first offers protection: wait for whichever appears, decline the offer.
+        try:
+            self.upsell_decline.wait_for(state="visible", timeout=8000)
+        except PlaywrightTimeoutError:
+            pass  # no offer this time
+        if self.upsell_decline.is_visible():
+            self.click(self.upsell_decline, "No thanks (decline protection plan)")
+            expect(self.upsell_dialog).to_be_hidden()
+        expect(self.added_confirmation).to_be_attached()
 
 
 class CartPage(AmazonPage):
@@ -73,7 +85,9 @@ class CartPage(AmazonPage):
         return parse_inr(self.subtotal.inner_text())
 
     def has_item(self, asin: str):
-        return self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']")
+        """The item's row, unless Amazon is showing its 'was removed from Shopping Cart' placeholder for it."""
+        return self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").filter(
+            has_not=self.page.locator(".sc-list-item-removed-msg:visible"))
 
     def increase_quantity(self, asin: str, to: int) -> None:
         """Supports both cart layouts: the '+' stepper and the quantity dropdown."""
@@ -113,13 +127,11 @@ class CheckoutPage(AmazonPage):
 
     def __init__(self, page):
         super().__init__(page)
-        self.delivery_section = page.get_by_text(re.compile(r"(Delivering to|Delivery address|Select a delivery address)", re.I)).first
-        self.order_summary = page.get_by_text(re.compile(r"Order Summary", re.I)).first
-        # 'Items:' row of the order summary (two checkout layouts)
-        self.items_amount = page.locator(
-            "#subtotals-marketplace-table tr:has-text('Items') td.a-text-right, "
-            "#subtotals tr:has-text('Items') .a-text-right"
-        ).first
+        # First *visible* match: the page also holds hidden headings such as "Select a delivery address".
+        self.delivery_section = page.get_by_text(re.compile(r"(Delivering to|Delivery address)", re.I)).locator("visible=true").first
+        self.order_total_value = page.get_by_text("Order Total:", exact=False).locator("visible=true").first.locator(
+            "xpath=following::*[contains(normalize-space(.), '₹')][1]")
 
-    def items_total(self) -> float:
-        return parse_inr(self.items_amount.inner_text())
+    def order_total(self) -> float:
+        """'Order Total' of the order summary (the 'Items:' row shows '--' until a payment method is chosen)."""
+        return parse_inr(self.order_total_value.inner_text())

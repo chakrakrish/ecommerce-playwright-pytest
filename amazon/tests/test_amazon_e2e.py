@@ -55,5 +55,4 @@ def test_amazon_signed_in_user_can_add_to_cart_and_reach_checkout(signed_in_page
         checkout.check_not_blocked()
         expect(page).to_have_url(CheckoutPage.URL_PATTERN)
         expect(checkout.delivery_section).to_be_visible()
-        if checkout.items_amount.count():
-            assert checkout.items_total() >= price * quantity - 0.01, "Order summary items total is below the cart value"
+        assert checkout.order_total() >= price * quantity - 0.01, "Order total is below the cart value"

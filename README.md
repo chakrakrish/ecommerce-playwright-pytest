@@ -208,7 +208,7 @@ The repository holds **two suites**. They are kept separate on purpose:
 
 ### Why the Amazon suite is limited
 - **No new-user sign-up:** Amazon sends an OTP to a real mobile number. Automating it would message real people and
-  break Amazon's terms of use, so the suite tests sign-up **validation** only (no OTP is ever requested).
+  break Amazon's terms of use, so the suite tests sign-up **validation** only: the create-account form is only ever submitted empty and never filled with data, because a filled form moves on to mobile verification (no OTP is requested).
 - **Login uses a saved session:** `python -m amazon.auth_setup` opens a browser; you sign in and type the OTP yourself.
   The session is saved to `.auth/amazon_state.json`, which is **git-ignored** and must never be committed or shared.
   Tests that need a login are **skipped** with instructions if the session is missing or expired.
@@ -220,7 +220,7 @@ The repository holds **two suites**. They are kept separate on purpose:
 ### Run
 ```bash
 python -m amazon.auth_setup                 # once, and again when the session expires
-python -m pytest amazon/tests --headed      # all Amazon tests (12)
+python -m pytest amazon/tests --headed      # all Amazon tests (13)
 python -m pytest amazon/tests -m smoke --headed --video on   # Amazon happy flow with video
 ```
 
@@ -229,7 +229,7 @@ python -m pytest amazon/tests -m smoke --headed --video on   # Amazon happy flow
 | # | Scenario | Amazon test |
 |---|---|---|
 | 1 | New user sign-up | Not automated – OTP to a real mobile number (covered in the main suite) |
-| 2 | Sign-up with invalid data | `test_amazon_signup_requires_all_fields`, `test_amazon_signup_rejects_short_password` |
+| 2 | Sign-up with invalid data | `test_amazon_signup_requires_all_fields` (create-account form submitted empty), `test_amazon_signin_rejects_invalid_identifier` (empty / malformed email) |
 | 3 | Login with valid credentials | `test_amazon_saved_session_is_signed_in` (session from manual login with OTP) |
 | 4 | Login with invalid credentials | `test_amazon_login_with_unknown_email_is_rejected` |
 | 5 | Search | `test_amazon_search_returns_relevant_results` |
@@ -238,6 +238,6 @@ python -m pytest amazon/tests -m smoke --headed --video on   # Amazon happy flow
 | 9 | Modify cart quantity | `test_amazon_increasing_quantity_updates_the_cart` |
 | 10 | Remove from cart | `test_amazon_remove_product_from_cart` |
 | 11 | Cart persistence | `test_amazon_cart_persists_in_a_new_session` |
-| 12–13 | Proceed to checkout, validate checkout | Amazon happy flow (delivery section, order-summary items total) |
+| 12–13 | Proceed to checkout, validate checkout | Amazon happy flow (delivery section, order total on the checkout/payment-method step; nothing is selected) |
 | 14 | Checkout without required information | `test_amazon_guest_proceed_to_buy_requires_sign_in` |
 | 15 | Back/forward during checkout | `test_amazon_back_and_forward_from_checkout_keep_the_cart` |
