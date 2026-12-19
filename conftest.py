@@ -139,7 +139,8 @@ def pytest_metadata(metadata, config):
                 if k in ("Packages", "Plugins", "JAVA_HOME") or (isinstance(v, str) and (v.startswith("/") or ":\\" in v))]:
         metadata.pop(key, None)
     settings = load_settings(config.getoption("--env"))
-    workers = getattr(config.option, "numprocesses", None)
+    # On an xdist worker numprocesses is 0; the real worker count is in workerinput.
+    workers = getattr(config, "workerinput", {}).get("workercount") or getattr(config.option, "numprocesses", None)
     metadata["Application under test"] = "automationexercise.com (public e-commerce demo)"
     metadata["Environment"] = settings.env
     metadata["Base URL"] = settings.base_url

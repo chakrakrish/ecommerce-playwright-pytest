@@ -10,13 +10,10 @@ from __future__ import annotations
 from playwright.sync_api import Locator, Page
 
 from components.header import Header
-from utils.exceptions import PageActionError, SiteUnavailableError
+from utils.exceptions import PageActionError
 from utils.logger import get_logger
+from utils.navigation import click_and_check, goto_with_retry
 from utils.steps import step
-
-
-MAX_RETRIES = 2
-BACKOFF_MS = 1000
 
 
 class BasePage:
@@ -36,52 +33,16 @@ class BasePage:
     def open(self):
         """Opens the page. A 5xx answer is retried (a GET is safe to repeat), then reported as SiteUnavailableError."""
         with self._step(f"Open {self.url}"):
-            self._goto_with_retry(self.url)
+            goto_with_retry(self.page, self.log, self.url)
         return self
 
     # ---------- environment failures (the public demo site throttles under load) ----------
-    def _backoff(self, retry: int, status: int, url: str) -> None:
-        self.log.warning("Site returned HTTP %s on %s – retry %s/%s", status, url, retry, MAX_RETRIES)
-        self.page.wait_for_timeout(BACKOFF_MS * retry)  # 1s, then 2s
-
-    def _goto_with_retry(self, url: str, retries_used: int = 0) -> None:
-        retry = retries_used
-        while True:
-            response = self.page.goto(url, wait_until="domcontentloaded")
-            status = response.status if response else 0
-            if status < 500:
-                return
-            if retry == MAX_RETRIES:
-                raise SiteUnavailableError(status, "GET", url)
-            retry += 1
-            self._backoff(retry, status, url)
-
     def submit(self, locator: Locator, element: str, *, retry_get: bool = False) -> None:
-        """Click something that submits a form or follows a link and check the page the site returned.
+        """Click something that submits a form or follows a link; a 5xx answer raises SiteUnavailableError.
 
-        A 5xx answer for the main document raises SiteUnavailableError. With retry_get=True (only for requests that
-        are safe to repeat, e.g. the search, a GET) the page is reloaded up to MAX_RETRIES times first.
-        A click that triggers no navigation (e.g. the browser blocks an invalid form) is fine and records nothing."""
-        failures: list = []
-
-        def on_response(response):
-            request = response.request
-            if request.is_navigation_request() and request.frame == self.page.main_frame and response.status >= 500:
-                failures.append((response.status, request.method, response.url))
-
+        retry_get=True is only for requests that are safe to repeat (the search, a GET): see utils/navigation.py."""
         with self._step(f"Click '{element}'"):
-            self.page.on("response", on_response)
-            try:
-                locator.click()
-                self.page.wait_for_load_state("domcontentloaded")
-            finally:
-                self.page.remove_listener("response", on_response)
-        if failures:
-            status, method, url = failures[-1]
-            if not (retry_get and method == "GET"):
-                raise SiteUnavailableError(status, method, url)
-            self._backoff(1, status, url)  # the failed click was attempt 1; reload the same GET URL
-            self._goto_with_retry(url, retries_used=1)
+            click_and_check(self.page, self.log, locator, retry_get=retry_get)
 
     def ensure_scripts_ready(self) -> None:
         """The site binds its buttons with jQuery. A click before it loads (or if it failed to load) does nothing.

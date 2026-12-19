@@ -92,6 +92,16 @@ BASE_URL=https://example.test pytest    # override any setting with an environme
 
 Open a trace with `playwright show-trace reports/artifacts/<test>/trace.zip`.
 
+**HTML report.** `reports/report.html` is customised so the team can read it without knowing the code:
+
+- **Title:** "E-commerce UI Automation – Test Execution Report".
+- **Environment table:** application under test, environment, base URL, browser, parallel workers and
+  execution date. Local machine paths and package lists are removed.
+- **Scope summary:** a short paragraph above the results (what is covered, that no order or payment is made,
+  and that site outages are reported as `SiteUnavailableError`).
+- **Scenario column:** taken from each test's docstring (with the parametrize case in brackets).
+- **Type column:** Smoke, Negative, Edge or Regression, taken from the test's markers.
+
 ## Test coverage
 
 | Test | Type | What is asserted |
@@ -152,7 +162,7 @@ The suite has 17 tests in total.
 - **No fixed sleeps.** Playwright auto-waits and web-first `expect` assertions handle timing.
 - **Script readiness.** The site binds buttons with jQuery, so handler-driven clicks wait for the page load and jQuery first (`ensure_scripts_ready`), reloading once if jQuery failed to load and failing with a clear `PageActionError` if it is still missing.
 - **Busy-site handling.** The demo site answers 503 to the Add-to-cart and Remove AJAX calls under parallel load, and the page then silently does nothing. Those clicks wait for the response, retry a 5xx up to 3 times and fail with the HTTP status if it persists (`click_and_expect_response`).
-- **Environment failures vs product defects.** Page loads that are safe to repeat (`BasePage.open()` and the search, a GET) are retried up to 2 more times with a 1 s / 2 s backoff when the site answers 5xx; each retry is logged at WARNING (`Site returned HTTP 503 on <url> – retry 1/2`). Form submits (sign-up, login, create account) are never retried: a 5xx there raises `SiteUnavailableError`, whose message says it is an environment issue, not a product defect.
+- **Environment failures vs product defects.** Page loads that are safe to repeat (`BasePage.open()`, the search and logout, all GETs) are retried up to 2 more times with a 1 s / 2 s backoff when the site answers 5xx; each retry is logged at WARNING (`Site returned HTTP 503 on <url> – retry 1/2`). Form submits (sign-up, login, create account) are never retried: a 5xx there raises `SiteUnavailableError`, whose message says it is an environment issue, not a product defect.
 - **Independent, parallel-safe tests.** Each test gets a fresh browser context and its own unique user,
   so tests can run in any order and with `-n`.
 - **API for setup, UI for what is tested.** Users needed only as a precondition are created and deleted

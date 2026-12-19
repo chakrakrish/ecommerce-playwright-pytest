@@ -2,6 +2,7 @@
 from playwright.sync_api import Page
 
 from utils.logger import get_logger
+from utils.navigation import click_and_check
 from utils.steps import step
 
 
@@ -15,7 +16,7 @@ class Header:
         self.logged_in_as = nav.locator("a", has_text="Logged in as")
 
     def logout(self) -> None:
-        """Logs out and waits until the header shows the logged-out state."""
+        """Logs out (a GET to /logout -> /login, so a 5xx is retried) and waits for the logged-out header."""
         with step(self.log, "Header", "Click 'Logout'"):
-            self.logout_link.click()
+            click_and_check(self.page, self.log, self.logout_link, retry_get=True)
             self.signup_login_link.wait_for(state="visible")
