@@ -26,7 +26,9 @@ from utils.exceptions import UnsafeActionError
 from utils.logger import get_logger
 
 log = get_logger("conftest")
-PAYMENT_URL = re.compile(r"/payment(_done)?(/|\?|$)")
+# Limited to the automationexercise host so it can never interfere with other sites (e.g. the opt-in Amazon suite).
+PAYMENT_URL = re.compile(r"^https?://([^/]*\.)?automationexercise\.com/payment(_done)?(/|\?|$)")
+AMAZON_RUN = False  # True when Amazon tests are part of this run (changes the HTML report header only)
 
 
 # ---------- options & configuration ----------
@@ -36,6 +38,8 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     (ROOT_DIR / "reports" / "logs").mkdir(parents=True, exist_ok=True)
+    global AMAZON_RUN
+    AMAZON_RUN = any("amazon" in str(a).replace("\\", "/").split("::")[0] for a in config.args)
     worker = getattr(config, "workerinput", {}).get("workerid")
     if worker:  # one log file per parallel worker, so logs do not interleave
         config.option.log_file = str(ROOT_DIR / "reports" / "logs" / f"test_run_{worker}.log")
@@ -141,15 +145,29 @@ def pytest_metadata(metadata, config):
     settings = load_settings(config.getoption("--env"))
     # On an xdist worker numprocesses is 0; the real worker count is in workerinput.
     workers = getattr(config, "workerinput", {}).get("workercount") or getattr(config.option, "numprocesses", None)
-    metadata["Application under test"] = "automationexercise.com (public e-commerce demo)"
-    metadata["Environment"] = settings.env
-    metadata["Base URL"] = settings.base_url
+    if AMAZON_RUN:
+        from amazon.config import amazon_settings
+        metadata["Application under test"] = "amazon.in (live site)"
+        metadata["Environment"] = "live (opt-in Amazon suite)"
+        metadata["Base URL"] = amazon_settings().base_url
+    else:
+        metadata["Application under test"] = "automationexercise.com (public e-commerce demo)"
+        metadata["Environment"] = settings.env
+        metadata["Base URL"] = settings.base_url
     metadata["Browser"] = ", ".join(config.getoption("browser", None) or ["chromium"])
     metadata["Parallel workers"] = str(workers) if isinstance(workers, int) and workers > 0 else "1"
     metadata["Executed on"] = datetime.now().strftime("%d %b %Y, %H:%M")
 
 
 def pytest_html_results_summary(prefix, summary, postfix):
+    if AMAZON_RUN:
+        prefix.append(
+            "<p><b>Scope:</b> opt-in Amazon.in suite on the live site: sign-up validation, login (saved session), search, "
+            "cart, quantity, removal, persistence and the checkout entry. No order is placed (an order guard blocks it), "
+            "and only the test product is added to or removed from the cart. A robot check or Amazon outage is reported "
+            "as an environment issue.</p>"
+        )
+        return
     prefix.append(
         "<p><b>Scope:</b> sign-up, login, search, product, cart and checkout (15 scenarios from the brief). "
         "The suite stops at the checkout screen; no order is placed and no payment details are used. "

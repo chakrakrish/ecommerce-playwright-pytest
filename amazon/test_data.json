@@ -1,0 +1,13 @@
+{
+  "product": {
+    "search_term": "Logitech M331 wireless mouse",
+    "title_keyword": "Logitech"
+  },
+  "nonexistent_search_term": "zzqxjv qwplk 98765 nosuchitem",
+  "unknown_email_prefix": "no.such.user",
+  "invalid_signup": {
+    "name": "Test User",
+    "mobile": "12345",
+    "password": "abc"
+  }
+}

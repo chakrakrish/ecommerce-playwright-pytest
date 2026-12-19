@@ -1,0 +1,6 @@
+# Amazon.in suite settings (opt-in suite; see README "Amazon.in suite").
+base_url: "https://www.amazon.in"
+storage_state: ".auth/amazon_state.json"   # created by `python -m amazon.auth_setup`; git-ignored
+captcha_wait_seconds: 90                   # headed runs: time allowed to solve a CAPTCHA by hand
+# Requests that would place an order. Any of these is blocked and fails the test.
+order_guard_pattern: "(place-?order|placeYourOrder|/gp/buy/thankyou|/buy/thankyou|turbo-checkout|/checkout/p/[^/]+/place)"

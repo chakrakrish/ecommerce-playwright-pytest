@@ -1,5 +1,9 @@
 # E-commerce UI Automation – Python · Playwright · Pytest
 
+> **Two suites in one repository.** The **main suite** (`tests/`, automationexercise.com) is the assessment submission and is what
+> `pytest` and CI run. The **Amazon.in suite** (`amazon/`) is an *additional, opt-in* suite on a live site; it is never run by
+> default or in CI. See [Amazon.in suite](#amazonin-suite-additional-opt-in) at the end.
+
 Automated tests for an e-commerce web application covering the journey
 **sign-up → login → search → product → add to cart → cart validation → checkout**.
 The suite stops at the checkout screen; **no payment is ever made**.
@@ -185,3 +189,55 @@ The suite has 17 tests in total.
   "Men Tshirt", "Sleeveless Dress") must exist, and prices are read from the page rather than hard-coded.
 - Environment variables (`BASE_URL`, `API_BASE_URL`, `*_TIMEOUT_MS`) override `--env`; a warning is logged when one is active.
 - The site is outside our control; an outage or slow response will fail tests with a clear timeout message.
+
+---
+
+## Amazon.in suite (additional, opt-in)
+
+The repository holds **two suites**. They are kept separate on purpose:
+
+| | Main suite (submission) | Amazon.in suite (additional) |
+|---|---|---|
+| Folder | `tests/` | `amazon/` |
+| Application | automationexercise.com | amazon.in (live production site) |
+| Runs with | `pytest` (default) and CI | only when asked: `pytest amazon/tests --headed` |
+| Sign-up | Full new-user sign-up | Validation only (see below) |
+| Login | New user created per test | Saved session from a one-time manual login (OTP typed by a person) |
+| Parallel | Yes (`-n 2`) | No – one real account and cart |
+| CI | Yes | No – needs a personal session; never stored in the repo |
+
+### Why the Amazon suite is limited
+- **No new-user sign-up:** Amazon sends an OTP to a real mobile number. Automating it would message real people and
+  break Amazon's terms of use, so the suite tests sign-up **validation** only (no OTP is ever requested).
+- **Login uses a saved session:** `python -m amazon.auth_setup` opens a browser; you sign in and type the OTP yourself.
+  The session is saved to `.auth/amazon_state.json`, which is **git-ignored** and must never be committed or shared.
+  Tests that need a login are **skipped** with instructions if the session is missing or expired.
+- **Real account safety:** tests add and remove only their own test product; they never empty the cart.
+  An order guard blocks any "Buy Now" / "Place your order" request and fails the test; page objects have no such action.
+- **Robot checks:** Amazon may show a CAPTCHA to automated browsers. In a headed run the test waits (90 s) for you to
+  solve it; otherwise it fails with `BotCheckError` ("environment issue, not a product defect").
+
+### Run
+```bash
+python -m amazon.auth_setup                 # once, and again when the session expires
+python -m pytest amazon/tests --headed      # all Amazon tests (12)
+python -m pytest amazon/tests -m smoke --headed --video on   # Amazon happy flow with video
+```
+
+### Amazon scenario coverage
+
+| # | Scenario | Amazon test |
+|---|---|---|
+| 1 | New user sign-up | Not automated – OTP to a real mobile number (covered in the main suite) |
+| 2 | Sign-up with invalid data | `test_amazon_signup_requires_all_fields`, `test_amazon_signup_rejects_short_password` |
+| 3 | Login with valid credentials | `test_amazon_saved_session_is_signed_in` (session from manual login with OTP) |
+| 4 | Login with invalid credentials | `test_amazon_login_with_unknown_email_is_rejected` |
+| 5 | Search | `test_amazon_search_returns_relevant_results` |
+| 6 | Search with a non-existing product | `test_amazon_search_with_nonsense_term_shows_no_results` |
+| 7–8 | Select product, add to cart | `test_amazon_signed_in_user_can_add_to_cart_and_reach_checkout` |
+| 9 | Modify cart quantity | `test_amazon_increasing_quantity_updates_the_cart` |
+| 10 | Remove from cart | `test_amazon_remove_product_from_cart` |
+| 11 | Cart persistence | `test_amazon_cart_persists_in_a_new_session` |
+| 12–13 | Proceed to checkout, validate checkout | Amazon happy flow (delivery section, order-summary items total) |
+| 14 | Checkout without required information | `test_amazon_guest_proceed_to_buy_requires_sign_in` |
+| 15 | Back/forward during checkout | `test_amazon_back_and_forward_from_checkout_keep_the_cart` |
