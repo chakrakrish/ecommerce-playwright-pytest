@@ -8,7 +8,7 @@ from __future__ import annotations
 from playwright.sync_api import APIRequestContext
 
 from utils.data_factory import User
-from utils.exceptions import DataSetupError
+from utils.exceptions import DataSetupError, SiteUnavailableError
 from utils.logger import get_logger
 
 log = get_logger("api")
@@ -20,7 +20,9 @@ class AccountApi:
         self.request = request
         self.api_base_url = api_base_url
 
-    def _json(self, response, action: str) -> dict:
+    def _json(self, response, action: str, method: str) -> dict:
+        if response.status >= 500:  # the demo site is throttling: an environment issue, not bad test data
+            raise SiteUnavailableError(response.status, method, response.url)
         try:
             return response.json()
         except Exception as exc:  # non-JSON body (e.g. an error page)
@@ -34,7 +36,7 @@ class AccountApi:
                 response = self.request.post(
                     f"{self.api_base_url}/createAccount", form=user.as_api_form(), timeout=REQUEST_TIMEOUT_MS
                 )
-                body = self._json(response, "createAccount")
+                body = self._json(response, "createAccount", "POST")
                 # The API reports its real result in 'responseCode' (HTTP status is always 200).
                 if body.get("responseCode") != 201:
                     raise DataSetupError(f"createAccount failed for {user.email}: {body}")
@@ -43,6 +45,8 @@ class AccountApi:
             except Exception as exc:  # network error, non-JSON body or API error
                 last_error = exc
                 log.warning("createAccount attempt %s failed for %s: %s", attempt, user.email, exc)
+        if isinstance(last_error, SiteUnavailableError):
+            raise last_error  # reported (and rerun) as an environment failure
         raise DataSetupError(f"Could not create test user {user.email}") from last_error
 
     def delete_account(self, email: str, password: str) -> None:
@@ -52,7 +56,7 @@ class AccountApi:
                 f"{self.api_base_url}/deleteAccount", form={"email": email, "password": password},
                 timeout=REQUEST_TIMEOUT_MS,
             )
-            body = self._json(response, "deleteAccount")
+            body = self._json(response, "deleteAccount", "DELETE")
         except Exception as exc:
             log.warning("Cleanup of test user %s failed (leftover account on the site): %s", email, exc)
             return

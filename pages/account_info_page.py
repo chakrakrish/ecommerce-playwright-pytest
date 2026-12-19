@@ -51,4 +51,4 @@ class AccountInfoPage(BasePage):
         self.submit(self.create_account_button, "Create Account")
 
     def continue_after_creation(self) -> None:
-        self.click(self.continue_button, "Continue")
+        self.submit(self.continue_button, "Continue", retry_get=True)  # a plain link (GET /)

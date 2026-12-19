@@ -1,4 +1,5 @@
 """Framework exceptions with clear, actionable messages."""
+from __future__ import annotations
 
 
 class FrameworkError(Exception):
@@ -18,8 +19,15 @@ class UnsafeActionError(FrameworkError):
 
 
 class SiteUnavailableError(FrameworkError):
-    """The site answered a page load or form submit with a 5xx status: an environment issue, not a product defect."""
+    """The site answered with a 5xx status, or did not answer at all: an environment issue, not a product defect.
 
-    def __init__(self, status: int, method: str, url: str):
+    `status` is None when the server never responded (the request timed out). These are the only failures the
+    suite reruns (see --only-rerun in pytest.ini)."""
+
+    def __init__(self, status: int | None, method: str, url: str, timeout_s: str | None = None):
         self.status, self.method, self.url = status, method, url
-        super().__init__(f"Site returned HTTP {status} on {method} {url} – environment issue, not a product defect")
+        if status is None:
+            self.reason = f"Site did not respond within {timeout_s}s to {method} {url}"
+        else:
+            self.reason = f"Site returned HTTP {status} on {method} {url}"
+        super().__init__(f"{self.reason} – environment issue, not a product defect")

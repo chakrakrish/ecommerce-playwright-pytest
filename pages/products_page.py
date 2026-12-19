@@ -29,4 +29,6 @@ class ProductsPage(BasePage):
         ).first
 
     def open_product(self, product_name: str) -> None:
-        self.click(self.card_for(product_name).locator(".choose a"), f"View Product: {product_name}")
+        self.submit(
+            self.card_for(product_name).locator(".choose a"), f"View Product: {product_name}", retry_get=True
+        )  # a plain link (GET)

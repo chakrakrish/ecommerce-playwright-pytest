@@ -48,4 +48,5 @@ class CartPage(BasePage):
 
     def checkout(self) -> None:
         self.ensure_scripts_ready()
-        self.click(self.proceed_to_checkout, "Proceed To Checkout")
+        # A GET link for logged-in users; for guests it only opens a modal (no navigation), which is fine.
+        self.submit(self.proceed_to_checkout, "Proceed To Checkout", retry_get=True)

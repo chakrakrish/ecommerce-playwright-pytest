@@ -22,6 +22,7 @@ product details, cart, checkout with address review) and can be run repeatedly a
 | Language / runner | Python 3.10+, Pytest |
 | Browser automation | Playwright (via `pytest-playwright`) |
 | Parallel execution | `pytest-xdist` |
+| Reruns (environment failures only) | `pytest-rerunfailures` |
 | Reports | `pytest-html` (single-file report), Allure (`allure-pytest`) |
 | Test data | JSON files + Faker (unique users), account API for setup and cleanup |
 | Configuration | YAML per environment + environment-variable overrides (`python-dotenv`) |
@@ -162,7 +163,7 @@ The suite has 17 tests in total.
 - **No fixed sleeps.** Playwright auto-waits and web-first `expect` assertions handle timing.
 - **Script readiness.** The site binds buttons with jQuery, so handler-driven clicks wait for the page load and jQuery first (`ensure_scripts_ready`), reloading once if jQuery failed to load and failing with a clear `PageActionError` if it is still missing.
 - **Busy-site handling.** The demo site answers 503 to the Add-to-cart and Remove AJAX calls under parallel load, and the page then silently does nothing. Those clicks wait for the response, retry a 5xx up to 3 times and fail with the HTTP status if it persists (`click_and_expect_response`).
-- **Environment failures vs product defects.** Page loads that are safe to repeat (`BasePage.open()`, the search and logout, all GETs) are retried up to 2 more times with a 1 s / 2 s backoff when the site answers 5xx; each retry is logged at WARNING (`Site returned HTTP 503 on <url> – retry 1/2`). Form submits (sign-up, login, create account) are never retried: a 5xx there raises `SiteUnavailableError`, whose message says it is an environment issue, not a product defect.
+- **Environment failures vs product defects.** Page loads that are safe to repeat (`BasePage.open()`, the search and logout, all GETs) are retried up to 2 more times with a 1 s / 2 s backoff when the site answers 5xx **or does not answer at all** (timeout); each retry is logged at WARNING (`Site returned HTTP 503 on <url> – retry 1/2`). Login creates no data, so it is retried once. Sign-up and create-account are never retried: a 5xx or a missing answer there raises `SiteUnavailableError` ("Site returned HTTP <code> on <method> <url>" or "Site did not respond within <n>s to <method> <url>", followed by "environment issue, not a product defect"). Element-not-found, not-visible and not-enabled problems are not environment issues and still raise `PageActionError`.
 - **Independent, parallel-safe tests.** Each test gets a fresh browser context and its own unique user,
   so tests can run in any order and with `-n`.
 - **API for setup, UI for what is tested.** Users needed only as a precondition are created and deleted
@@ -173,7 +174,7 @@ The suite has 17 tests in total.
   payment pages and fails the test (`UnsafeActionError`) if one is attempted.
 - **Third-party noise.** Ad and tracking hosts are blocked; they are not part of the system under test
   and are the main cause of pop-ups and flaky runs on this site.
-- **No automatic reruns.** Flaky tests should be fixed, not hidden.
+- **Reruns only for environment failures:** a test that fails with `SiteUnavailableError` (the demo site returned 5xx or did not respond) is rerun once; assertion failures and locator errors are never rerun. The HTML report's Reruns counter shows any rerun.
 
 ## Known limitations
 

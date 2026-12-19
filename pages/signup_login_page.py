@@ -1,5 +1,6 @@
 """/login – holds both the 'New User Signup!' and 'Login to your account' forms."""
 from pages.base_page import BasePage
+from utils.exceptions import SiteUnavailableError
 
 
 class SignupLoginPage(BasePage):
@@ -24,6 +25,16 @@ class SignupLoginPage(BasePage):
         self.submit(self.signup_button, "Signup")
 
     def login(self, email: str, password: str) -> None:
+        """Logging in creates no data, so a 5xx / missing answer is retried once (sign-up is never retried)."""
+        try:
+            self._submit_login(email, password)
+        except SiteUnavailableError as exc:
+            self.log.warning("%s – retry 1/1", exc.reason)
+            self.page.wait_for_timeout(1000)
+            self.open()  # the failed submit left an error page; start from a fresh form
+            self._submit_login(email, password)
+
+    def _submit_login(self, email: str, password: str) -> None:
         self.fill(self.login_email, email, "Login email")
         self.fill(self.login_password, password, "Login password", secret=True)
         self.submit(self.login_button, "Login")

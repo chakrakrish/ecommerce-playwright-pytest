@@ -27,4 +27,4 @@ class ProductDetailsPage(BasePage):
         self.wait_until_visible(self.added_modal, "Added-to-cart dialog")
 
     def view_cart(self) -> None:
-        self.click(self.view_cart_link, "View Cart (modal)")
+        self.submit(self.view_cart_link, "View Cart (modal)", retry_get=True)  # a plain link (GET /view_cart)
