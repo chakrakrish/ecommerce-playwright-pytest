@@ -197,21 +197,29 @@ def pytest_runtest_makereport(item, call):
     report.test_type = _test_type(item)
     if report.when != "call" or not report.failed:
         return
-    page = item.funcargs.get("page")
+    # `page` for most tests; Amazon guest tests use `guest_page` (a separate context without a login).
+    page = next((p for p in (item.funcargs.get("page"), item.funcargs.get("guest_page")) if p is not None), None)
     if page is None or page.is_closed():
         return
     try:
         shots = ROOT_DIR / "reports" / "screenshots"
         shots.mkdir(parents=True, exist_ok=True)
         path = Path(shots / f"{item.name}.png")
-        png = page.screenshot(path=str(path), full_page=True)
+        if item.get_closest_marker("amazon"):
+            # Real account: mask name, delivery address and payment areas, and keep the URL query out of the report.
+            from amazon.privacy import privacy_masks
+            png = page.screenshot(path=str(path), full_page=True, mask=privacy_masks(page))
+            shown_url = page.url.split("?")[0]
+        else:
+            png = page.screenshot(path=str(path), full_page=True)
+            shown_url = page.url
         allure.attach(png, name="screenshot on failure", attachment_type=allure.attachment_type.PNG)
-        allure.attach(page.url, name="url at failure", attachment_type=allure.attachment_type.TEXT)
+        allure.attach(shown_url, name="url at failure", attachment_type=allure.attachment_type.TEXT)
         try:
             from pytest_html import extras as html_extras
             report.extras = getattr(report, "extras", []) + [html_extras.png(base64.b64encode(png).decode())]
         except ImportError:
             pass
-        log.error("Test failed at %s – screenshot saved to %s", page.url, path)
+        log.error("Test failed at %s – screenshot saved to %s", shown_url, path)
     except Exception as exc:  # evidence capture must never hide the real failure
         log.warning("Could not capture failure screenshot: %s", exc)

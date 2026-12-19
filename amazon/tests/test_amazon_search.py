@@ -25,7 +25,7 @@ def test_amazon_search_returns_relevant_results(guest_page):
     expect(results.results.first).to_be_visible()
     titles = results.result_titles()
     matching = [t for t in titles if re.search(product["title_keyword"], t, re.I)]
-    assert matching, f"No result title contains '{product['title_keyword']}': {titles}"
+    assert len(matching) >= 3, f"Fewer than 3 of the first {len(titles)} result cards contain '{product['title_keyword']}': {titles}"
 
 
 @allure.feature("Amazon – Search")

@@ -16,6 +16,8 @@ ROOT_DIR = AMAZON_DIR.parent
 class AmazonSettings:
     base_url: str
     storage_state: Path
+    action_timeout_ms: int
+    navigation_timeout_ms: int
     captcha_wait_seconds: int
     order_guard_pattern: str
 
@@ -26,6 +28,8 @@ def amazon_settings() -> AmazonSettings:
     return AmazonSettings(
         base_url=raw["base_url"].rstrip("/"),
         storage_state=ROOT_DIR / raw["storage_state"],
+        action_timeout_ms=int(raw["action_timeout_ms"]),
+        navigation_timeout_ms=int(raw["navigation_timeout_ms"]),
         captcha_wait_seconds=int(raw["captcha_wait_seconds"]),
         order_guard_pattern=raw["order_guard_pattern"],
     )

@@ -200,10 +200,10 @@ The repository holds **two suites**. They are kept separate on purpose:
 |---|---|---|
 | Folder | `tests/` | `amazon/` |
 | Application | automationexercise.com | amazon.in (live production site) |
-| Runs with | `pytest` (default) and CI | only when asked: `pytest amazon/tests --headed` |
+| Runs with | `pytest` (default) and CI | only when asked: `pytest amazon/tests --headed --video off --tracing off` |
 | Sign-up | Full new-user sign-up | Validation only (see below) |
 | Login | New user created per test | Saved session from a one-time manual login (OTP typed by a person) |
-| Parallel | Yes (`-n 2`) | No – one real account and cart |
+| Parallel | Yes (`-n 2`) | No – one real account and cart; `-n` is refused with an error |
 | CI | Yes | No – needs a personal session; never stored in the repo |
 
 ### Why the Amazon suite is limited
@@ -213,16 +213,25 @@ The repository holds **two suites**. They are kept separate on purpose:
   The session is saved to `.auth/amazon_state.json`, which is **git-ignored** and must never be committed or shared.
   Tests that need a login are **skipped** with instructions if the session is missing or expired.
 - **Real account safety:** tests add and remove only their own test product; they never empty the cart.
-  An order guard blocks any "Buy Now" / "Place your order" request and fails the test; page objects have no such action.
+  If the account already has the test product in its cart, the test is skipped rather than touching it.
+  An order guard is installed on every browser context the suite uses and blocks any "Buy Now" / "Place your order"
+  request and fails the test; page objects have no such action. The suite stops at the checkout payment-method
+  step: nothing is selected there and "Use this payment method" is never clicked.
+- **Privacy of evidence:** the pages show your name, delivery address and payment methods, so
+  **video and tracing are forced off** for Amazon tests (also enforced in `amazon/conftest.py`, whatever `pytest.ini`
+  says), failure screenshots **mask** the header identity, delivery address and payment blocks (`amazon/privacy.py`),
+  the page "Aria snapshot" is removed from failure text, and report URLs have no query string. Evidence goes only to the
+  git-ignored `reports/` folder. Delete `reports/` after a run you plan to share.
 - **Robot checks:** Amazon may show a CAPTCHA to automated browsers. In a headed run the test waits (90 s) for you to
   solve it; otherwise it fails with `BotCheckError` ("environment issue, not a product defect").
 
 ### Run
 ```bash
 python -m amazon.auth_setup                 # once, and again when the session expires
-python -m pytest amazon/tests --headed      # all Amazon tests (13)
-python -m pytest amazon/tests -m smoke --headed --video on   # Amazon happy flow with video
+python -m pytest amazon/tests --headed --video off --tracing off      # all Amazon tests (13)
+python -m pytest amazon/tests -m smoke --headed --video off --tracing off   # Amazon happy flow only
 ```
+Never run the Amazon suite with video or tracing on, and do not use `-n`.
 
 ### Amazon scenario coverage
 

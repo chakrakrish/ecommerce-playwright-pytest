@@ -16,7 +16,9 @@ class SearchResultsPage(AmazonPage):
         self.no_results = page.get_by_text(re.compile(r"No results for", re.I)).first
 
     def result_titles(self, limit: int = 10) -> list[str]:
-        return [t.strip() for t in self.results.locator("h2").all_inner_texts()[:limit]]
+        """One string per result card (brand label + product title: Amazon renders them as separate headings)."""
+        cards = self.results.all()[:limit]
+        return [" ".join(t.strip() for t in card.locator("h2").all_inner_texts()) for card in cards]
 
     def first_result_with(self, keyword: str):
         """First organic (non-sponsored) result whose title contains the keyword."""
@@ -41,7 +43,7 @@ class ProductPage(AmazonPage):
             "#corePrice_feature_div .a-price .a-offscreen, #corePrice_desktop .a-offscreen"
         ).first
         self.add_to_cart_button = page.locator("#add-to-cart-button")
-        self.added_confirmation = page.get_by_text(re.compile(r"Added to (Cart|cart)")).first
+        self.cart_count = page.locator("#nav-cart-count")
         # Optional upsell dialog ("Add to your order": extended warranty). Always declined.
         self.upsell_dialog = page.get_by_role("dialog", name="Add to your order")
         self.upsell_decline = self.upsell_dialog.get_by_role("button", name="No thanks")
@@ -53,9 +55,14 @@ class ProductPage(AmazonPage):
     def product_price(self) -> float:
         return parse_inr(self.price.text_content())
 
+    def _cart_count(self) -> int:
+        return int(re.sub(r"\D", "", self.cart_count.inner_text()) or 0)
+
     def add_to_cart(self) -> None:
+        """Adds one unit and proves it: the header cart count must grow by one."""
+        before = self._cart_count()
         self.click(self.add_to_cart_button, "Add to Cart")
-        # Amazon either confirms directly or first offers protection: wait for whichever appears, decline the offer.
+        # Amazon sometimes offers a protection plan first: decline it (never accept), then check the cart count.
         try:
             self.upsell_decline.wait_for(state="visible", timeout=8000)
         except PlaywrightTimeoutError:
@@ -63,26 +70,30 @@ class ProductPage(AmazonPage):
         if self.upsell_decline.is_visible():
             self.click(self.upsell_decline, "No thanks (decline protection plan)")
             expect(self.upsell_dialog).to_be_hidden()
-        expect(self.added_confirmation).to_be_attached()
+        expect(self.cart_count).to_have_text(str(before + 1))
 
 
 class CartPage(AmazonPage):
     PATH = "/gp/cart/view.html"
+    ROWS = "#sc-active-cart div.sc-list-item[data-asin]:not([data-asin=''])"
 
     def __init__(self, page):
         super().__init__(page)
-        self.active_items = page.locator("#sc-active-cart div.sc-list-item[data-asin]")
-        self.subtotal = page.locator("#sc-subtotal-amount-activecart .sc-price, #sc-subtotal-amount-buybox .sc-price").first
         self.proceed_to_buy = page.locator("input[name='proceedToRetailCheckout']")
 
+    def _row(self, asin: str):
+        return self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").first
+
+    def asins_in_cart(self) -> set[str]:
+        """ASINs currently in the active cart (rows Amazon keeps after 'Delete' are not counted)."""
+        rows = self.page.locator(self.ROWS).filter(has_not=self.page.locator(".sc-list-item-removed-msg:visible"))
+        return {a for a in (rows.nth(i).get_attribute("data-asin") for i in range(rows.count())) if a}
+
     def item_quantity(self, asin: str) -> int:
-        return int(self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").first.get_attribute("data-quantity"))
+        return int(self._row(asin).get_attribute("data-quantity"))
 
     def item_price(self, asin: str) -> float:
-        return float(self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").first.get_attribute("data-price"))
-
-    def subtotal_amount(self) -> float:
-        return parse_inr(self.subtotal.inner_text())
+        return float(self._row(asin).get_attribute("data-price"))
 
     def has_item(self, asin: str):
         """The item's row, unless Amazon is showing its 'was removed from Shopping Cart' placeholder for it."""
@@ -90,27 +101,23 @@ class CartPage(AmazonPage):
             has_not=self.page.locator(".sc-list-item-removed-msg:visible"))
 
     def increase_quantity(self, asin: str, to: int) -> None:
-        """Supports both cart layouts: the '+' stepper and the quantity dropdown."""
-        row = self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").first
+        """Presses the '+' stepper until the quantity is `to` (each press waits for Amazon to confirm)."""
+        row = self._row(asin)
         stepper = row.locator("[data-a-selector='increment'], button[aria-label*='Increase quantity']").first
         with self._step(f"Set quantity of {asin} to {to}"):
-            if stepper.count():
-                while self.item_quantity(asin) < to:
-                    current = self.item_quantity(asin)
-                    stepper.click()
-                    expect(row).not_to_have_attribute("data-quantity", str(current))
-            else:
-                row.locator(".a-dropdown-prompt, span[data-action='a-dropdown-button']").first.click()
-                self.page.locator(f"a#quantity_{to}, li a:text-is('{to}')").first.click()
+            while self.item_quantity(asin) < to:
+                current = self.item_quantity(asin)
+                stepper.click()
+                expect(row).not_to_have_attribute("data-quantity", str(current))
             expect(row).to_have_attribute("data-quantity", str(to))
 
     def delete(self, asin: str) -> None:
-        row = self.page.locator(f"#sc-active-cart div.sc-list-item[data-asin='{asin}']").first
+        row = self._row(asin)
         self.click(row.locator("input[value='Delete'], [data-action='delete'] input, button[aria-label^='Delete']").first,
                    f"Delete {asin}")
 
     def remove_if_present(self, asin: str) -> None:
-        """Best-effort cleanup that touches only the test product."""
+        """Best-effort cleanup that touches only the given (test) product."""
         self.open()
         if self.has_item(asin).count():
             self.delete(asin)

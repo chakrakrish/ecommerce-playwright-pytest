@@ -59,7 +59,7 @@ def test_amazon_signin_rejects_invalid_identifier(guest_page, value, alert):
     signin.submit_email(value)
 
     expect(getattr(signin, alert)).to_be_visible()
-    expect(guest_page.locator("#ap_password")).to_have_count(0)
+    expect(signin.password).to_have_count(0)
 
 
 @allure.feature("Amazon – Authentication")
@@ -80,6 +80,7 @@ def test_amazon_login_with_unknown_email_is_rejected(guest_page):
     signin = SignInPage(guest_page)
     signin.submit_email(f"{DATA['unknown_email_prefix']}.{uuid.uuid4().hex[:10]}@example.com")
 
-    # Amazon either shows "cannot find an account" or offers to create a new account – both mean no sign-in.
-    expect(signin.error_box.or_(guest_page.get_by_text(re.compile(r"(cannot find an account|new to Amazon|create.*account)", re.I)).first)).to_be_visible()
-    expect(guest_page.locator("#ap_password")).to_have_count(0)
+    # Verified live: an unknown email leads to "It looks like you are new to Amazon" with an offer to create an account.
+    expect(signin.new_to_amazon).to_be_visible()
+    expect(signin.proceed_to_create).to_be_visible()
+    expect(signin.password).to_have_count(0)

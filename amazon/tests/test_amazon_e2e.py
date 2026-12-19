@@ -34,7 +34,7 @@ def test_amazon_signed_in_user_can_add_to_cart_and_reach_checkout(signed_in_page
 
     with allure.step("3. Select the product"):
         asin = results.open_result(PRODUCT["title_keyword"])
-        cart_cleanup.append(asin)
+        cart_cleanup.track(asin)
         product = ProductPage(page)
         title = product.product_title()
         assert re.search(PRODUCT["title_keyword"], title, re.I), f"Opened the wrong product: {title}"

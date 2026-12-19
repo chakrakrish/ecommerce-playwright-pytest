@@ -18,11 +18,13 @@ class ChosenProduct:
 
 
 @allure.step("Amazon: search, open a product and add it to the cart")
-def add_product_to_cart(page: Page, search_term: str, title_keyword: str) -> ChosenProduct:
+def add_product_to_cart(page: Page, search_term: str, title_keyword: str, tracker) -> ChosenProduct:
+    """`tracker` (the cart_cleanup fixture) is told the ASIN BEFORE anything is added, so cleanup always covers it."""
     header = AmazonHeader(page)
     header.open("/")
     header.search(search_term)
     asin = SearchResultsPage(page).open_result(title_keyword)
+    tracker.track(asin)
     product = ProductPage(page)
     chosen = ChosenProduct(asin=asin, title=product.product_title(), price=product.product_price())
     product.add_to_cart()
