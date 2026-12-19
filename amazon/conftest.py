@@ -89,6 +89,19 @@ def guest_page(browser: Browser):
 
 
 @pytest.fixture
+def second_session(browser: Browser, browser_context_args):
+    """A second browser session of the same saved login, with the order guard installed."""
+    context = browser.new_context(**browser_context_args)
+    context.set_default_timeout(15000)
+    context.set_default_navigation_timeout(30000)
+    attempts = _install_order_guard(context)
+    yield context
+    context.close()
+    if attempts:
+        raise UnsafeActionError(f"Amazon second-session test tried to place an order: {attempts}")
+
+
+@pytest.fixture
 def cart_cleanup(signed_in_page):
     """Collects ASINs a test adds and removes only those afterwards (never the user's other items)."""
     added: list[str] = []

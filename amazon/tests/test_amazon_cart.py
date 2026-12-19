@@ -43,15 +43,11 @@ def test_amazon_remove_product_from_cart(signed_in_page, cart_cleanup):
 @allure.feature("Amazon – Cart")
 @pytest.mark.edge
 @pytest.mark.regression
-def test_amazon_cart_persists_in_a_new_session(signed_in_page, cart_cleanup, browser, browser_context_args):
+def test_amazon_cart_persists_in_a_new_session(signed_in_page, cart_cleanup, second_session):
     """A product added in one browser session is still in the cart in a new session of the same account."""
     chosen = flows.add_product_to_cart(signed_in_page, PRODUCT["search_term"], PRODUCT["title_keyword"])
     cart_cleanup.append(chosen.asin)
 
-    second = browser.new_context(**browser_context_args)  # new browser session, same saved login
-    try:
-        page2 = second.new_page()
-        CartPage(page2).open()
-        expect(CartPage(page2).has_item(chosen.asin)).to_have_count(1)
-    finally:
-        second.close()
+    page2 = second_session.new_page()  # new browser session, same saved login, order guard installed
+    CartPage(page2).open()
+    expect(CartPage(page2).has_item(chosen.asin)).to_have_count(1)
