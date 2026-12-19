@@ -88,22 +88,29 @@ BASE_URL=https://example.test pytest    # override any setting with an environme
 
 ## Reports and evidence
 
-| Output | Location |
-|---|---|
-| HTML report (single file, screenshots embedded on failure) | `reports/report.html` |
-| Allure results | `reports/allure-results` → `allure serve reports/allure-results` |
-| Logs (one file per parallel worker) | `reports/logs/` |
-| Screenshot, video and Playwright trace of failed tests | `reports/screenshots/`, `reports/artifacts/` |
+Each suite writes to **its own folder**, so running one never overwrites or deletes the other's output.
+The suite is decided from the paths given on the command line: only `amazon/` paths → Amazon, no path or only
+other paths → main, both → mixed.
 
-Open a trace with `playwright show-trace reports/artifacts/<test>/trace.zip`.
+| Output | Main suite (`pytest`) | Amazon.in suite (`pytest amazon/tests …`) | Both in one run |
+|---|---|---|---|
+| HTML report (single file, screenshots embedded on failure) | `reports/report.html` | `reports/amazon/report.html` | `reports/mixed/report.html` |
+| Allure results (`allure serve <folder>`) | `reports/allure-results` | `reports/amazon/allure-results` | `reports/mixed/allure-results` |
+| Logs (one file per parallel worker) | `reports/logs/` | `reports/amazon/logs/` | `reports/mixed/logs/` |
+| Screenshots, video and traces of failed tests | `reports/screenshots/`, `reports/artifacts/` | `reports/amazon/screenshots/` (masked; video and traces are always off) | `reports/mixed/…` |
 
-**HTML report.** `reports/report.html` is customised so the team can read it without knowing the code:
+Open a trace (main suite) with `playwright show-trace reports/artifacts/<test>/trace.zip`.
 
-- **Title:** "E-commerce UI Automation – Test Execution Report".
-- **Environment table:** application under test, environment, base URL, browser, parallel workers and
-  execution date. Local machine paths and package lists are removed.
-- **Scope summary:** a short paragraph above the results (what is covered, that no order or payment is made,
-  and that site outages are reported as `SiteUnavailableError`).
+**HTML report.** The report is customised so the team can read it without knowing the code, and it describes
+only the suite that was run:
+
+- **Title:** main "automationexercise.com – UI Automation Test Report"; Amazon "Amazon.in – UI Automation Test
+  Report (opt-in suite)"; a mixed run names both.
+- **Environment table:** application under test, base URL, browser, parallel workers and execution date (main also
+  shows the environment; Amazon shows how login works). Local paths, the account name and package lists are
+  removed from the table and from the logs.
+- **Scope summary:** a short paragraph above the results for the suite that ran (what is covered, that no order or
+  payment is made; main: site outages are reported as `SiteUnavailableError`).
 - **Scenario column:** taken from each test's docstring (with the parametrize case in brackets).
 - **Type column:** Smoke, Negative, Edge or Regression, taken from the test's markers.
 

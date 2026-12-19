@@ -18,6 +18,7 @@ class AmazonSettings:
     storage_state: Path
     action_timeout_ms: int
     navigation_timeout_ms: int
+    assertion_timeout_ms: int
     captcha_wait_seconds: int
     order_guard_pattern: str
 
@@ -30,6 +31,7 @@ def amazon_settings() -> AmazonSettings:
         storage_state=ROOT_DIR / raw["storage_state"],
         action_timeout_ms=int(raw["action_timeout_ms"]),
         navigation_timeout_ms=int(raw["navigation_timeout_ms"]),
+        assertion_timeout_ms=int(raw["assertion_timeout_ms"]),
         captcha_wait_seconds=int(raw["captcha_wait_seconds"]),
         order_guard_pattern=raw["order_guard_pattern"],
     )

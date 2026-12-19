@@ -28,7 +28,37 @@ from utils.logger import get_logger
 log = get_logger("conftest")
 # Limited to the automationexercise host so it can never interfere with other sites (e.g. the opt-in Amazon suite).
 PAYMENT_URL = re.compile(r"^https?://([^/]*\.)?automationexercise\.com/payment(_done)?(/|\?|$)")
-AMAZON_RUN = False  # True when Amazon tests are part of this run (changes the HTML report header only)
+
+# ---------- which suite is this run? ----------
+# Decided once at configure time from the paths given on the command line (resolved against the repo), not from
+# markers or argument text. "main" = tests/ (default), "amazon" = everything under amazon/, "mixed" = both.
+AMAZON_DIR = ROOT_DIR / "amazon"
+SUITE_KEY = pytest.StashKey[str]()
+SUITE = "main"  # mirror of config.stash[SUITE_KEY] for report hooks that do not receive the config
+
+
+def _detect_suite(config) -> str:
+    base = Path(config.invocation_params.dir)
+    inside = outside = False
+    for arg in config.args:
+        path = (base / str(arg).split("::")[0]).resolve()
+        if path == AMAZON_DIR or AMAZON_DIR in path.parents:
+            inside = True
+        else:  # a folder that contains amazon/ (e.g. the repo root) selects both suites
+            outside = True
+            inside = inside or path in AMAZON_DIR.parents
+    if inside and outside:
+        return "mixed"
+    return "amazon" if inside else "main"
+
+
+def suite_of(config) -> str:
+    return config.stash.get(SUITE_KEY, "main")
+
+
+def report_dir(suite: str) -> Path:
+    """Each suite writes to its own folder, so one run never overwrites or deletes another's output."""
+    return ROOT_DIR / "reports" / ({"main": "", "amazon": "amazon", "mixed": "mixed"}[suite])
 
 
 # ---------- options & configuration ----------
@@ -36,19 +66,25 @@ def pytest_addoption(parser):
     parser.addoption("--env", action="store", default=None, help="Environment from config/settings.yaml (default: qa)")
 
 
+@pytest.hookimpl(tryfirst=True)  # before pytest-html, allure and pytest-playwright read these options
 def pytest_configure(config):
-    (ROOT_DIR / "reports" / "logs").mkdir(parents=True, exist_ok=True)
-    global AMAZON_RUN
-    AMAZON_RUN = any("amazon" in str(a).replace("\\", "/").split("::")[0] for a in config.args)
+    global SUITE
+    SUITE = config.stash[SUITE_KEY] = _detect_suite(config)
+    out = report_dir(SUITE)
+    (out / "logs").mkdir(parents=True, exist_ok=True)
+    html_path = config.option.htmlpath
+    config.option.htmlpath = type(html_path)(out / "report.html") if html_path is not None else out / "report.html"
+    config.option.allure_report_dir = str(out / "allure-results")
+    config.option.output = str(out / "artifacts")  # pytest-playwright empties this folder at start
     worker = getattr(config, "workerinput", {}).get("workerid")
-    if worker:  # one log file per parallel worker, so logs do not interleave
-        config.option.log_file = str(ROOT_DIR / "reports" / "logs" / f"test_run_{worker}.log")
+    name = f"test_run_{worker}.log" if worker else "test_run.log"  # one log file per parallel worker
+    config.option.log_file = str(out / "logs" / name)
 
 
 @pytest.fixture(scope="session")
 def settings(pytestconfig) -> Settings:
     s = load_settings(pytestconfig.getoption("--env"))
-    log.info("Environment: %s (%s)", s.env, s.base_url)
+    log.info("Suite: main (%s) – environment %s", s.base_url, s.env)
     return s
 
 
@@ -133,46 +169,82 @@ def _test_type(item) -> str:
     return next((label for marker, label in TYPE_ORDER if item.get_closest_marker(marker)), "Regression")
 
 
+MAIN_TITLE = "automationexercise.com – UI Automation Test Report"
+MAIN_APPLICATION = "automationexercise.com (public e-commerce demo)"
+MAIN_SCOPE = (
+    "sign-up, login, search, product, cart and checkout (15 scenarios from the brief). "
+    "The suite stops at the checkout screen; no order is placed and no payment details are used. "
+    "Environment failures from the demo site are reported as SiteUnavailableError."
+)
+
+
 def pytest_html_report_title(report):
-    report.title = "E-commerce UI Automation – Test Execution Report"
+    if SUITE == "amazon":
+        from amazon.report import TITLE
+        report.title = TITLE
+    elif SUITE == "mixed":
+        report.title = "UI Automation Test Report – automationexercise.com and Amazon.in"
+    else:
+        report.title = MAIN_TITLE
 
 
 def pytest_metadata(metadata, config):
-    """Environment table: keep Python and Platform, drop local paths / package lists, add run information."""
+    """Environment table: keep Python and Platform, drop local paths / package lists, add run information
+    that belongs to the suite being run."""
     for key in [k for k, v in metadata.items()
                 if k in ("Packages", "Plugins", "JAVA_HOME") or (isinstance(v, str) and (v.startswith("/") or ":\\" in v))]:
         metadata.pop(key, None)
-    settings = load_settings(config.getoption("--env"))
+    suite = suite_of(config)
     # On an xdist worker numprocesses is 0; the real worker count is in workerinput.
     workers = getattr(config, "workerinput", {}).get("workercount") or getattr(config.option, "numprocesses", None)
-    if AMAZON_RUN:
-        from amazon.config import amazon_settings
-        metadata["Application under test"] = "amazon.in (live site)"
-        metadata["Environment"] = "live (opt-in Amazon suite)"
-        metadata["Base URL"] = amazon_settings().base_url
+    workers = str(workers) if isinstance(workers, int) and workers > 0 else "1"
+    if suite != "amazon":
+        main = load_settings(config.getoption("--env"))
+    if suite == "main":
+        metadata["Application under test"] = MAIN_APPLICATION
+        metadata["Environment"] = main.env
+        metadata["Base URL"] = main.base_url
+        metadata["Parallel workers"] = workers
     else:
-        metadata["Application under test"] = "automationexercise.com (public e-commerce demo)"
-        metadata["Environment"] = settings.env
-        metadata["Base URL"] = settings.base_url
+        from amazon import report as amazon
+        if suite == "amazon":
+            metadata["Application under test"] = amazon.APPLICATION
+            metadata["Base URL"] = amazon.base_url()
+            metadata["Login"] = amazon.LOGIN
+            metadata["Parallel workers"] = amazon.WORKERS
+        else:
+            metadata["Application under test"] = f"{MAIN_APPLICATION}; {amazon.APPLICATION}"
+            metadata["Environment"] = f"{main.env} (automationexercise.com); live production (amazon.in)"
+            metadata["Base URL"] = f"{main.base_url}; {amazon.base_url()}"
+            metadata["Login"] = f"Amazon.in: {amazon.LOGIN[0].lower()}{amazon.LOGIN[1:]}"
+            metadata["Parallel workers"] = "1 (parallel runs are not allowed for the Amazon.in suite)"
     metadata["Browser"] = ", ".join(config.getoption("browser", None) or ["chromium"])
-    metadata["Parallel workers"] = str(workers) if isinstance(workers, int) and workers > 0 else "1"
     metadata["Executed on"] = datetime.now().strftime("%d %b %Y, %H:%M")
 
 
-def pytest_html_results_summary(prefix, summary, postfix):
-    if AMAZON_RUN:
-        prefix.append(
-            "<p><b>Scope:</b> opt-in Amazon.in suite on the live site: sign-up validation, login (saved session), search, "
-            "cart, quantity, removal, persistence and the checkout entry. No order is placed (an order guard blocks it), "
-            "and only the test product is added to or removed from the cart. A robot check or Amazon outage is reported "
-            "as an environment issue.</p>"
-        )
+def pytest_html_results_summary(prefix, summary, postfix, session):
+    suite = suite_of(session.config)
+    if suite == "main":
+        prefix.append(f"<p><b>Scope:</b> {MAIN_SCOPE}</p>")
         return
-    prefix.append(
-        "<p><b>Scope:</b> sign-up, login, search, product, cart and checkout (15 scenarios from the brief). "
-        "The suite stops at the checkout screen; no order is placed and no payment details are used. "
-        "Environment failures from the demo site are reported as SiteUnavailableError.</p>"
-    )
+    from amazon.report import SCOPE
+    if suite == "amazon":
+        prefix.append(f"<p><b>Scope:</b> {SCOPE}</p>")
+    else:
+        prefix.append(f"<p><b>Scope (automationexercise.com):</b> {MAIN_SCOPE}</p>")
+        prefix.append(f"<p><b>Scope (amazon.in):</b> {SCOPE}</p>")
+
+
+def _scrub_local_paths(text: str) -> str:
+    """The report is meant to be shared: no project path, home folder or account name (xdist prints the
+    interpreter path in every worker's log header, tracebacks hold absolute file paths)."""
+    for private, placeholder in ((str(ROOT_DIR), "<project>"), (str(Path.home()), "<home>")):
+        text = text.replace(private, placeholder)
+    return text
+
+
+def pytest_html_results_table_html(report, data):
+    data[:] = [_scrub_local_paths(line) if isinstance(line, str) else line for line in data]
 
 
 def pytest_html_results_table_header(cells):
@@ -202,10 +274,10 @@ def pytest_runtest_makereport(item, call):
     if page is None or page.is_closed():
         return
     try:
-        shots = ROOT_DIR / "reports" / "screenshots"
+        shots = report_dir(suite_of(item.config)) / "screenshots"
         shots.mkdir(parents=True, exist_ok=True)
         path = Path(shots / f"{item.name}.png")
-        if item.get_closest_marker("amazon"):
+        if AMAZON_DIR in Path(str(item.path)).resolve().parents:  # by location, not by marker: fail closed
             # Real account: mask name, delivery address and payment areas, and keep the URL query out of the report.
             from amazon.privacy import privacy_masks
             png = page.screenshot(path=str(path), full_page=True, mask=privacy_masks(page))

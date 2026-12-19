@@ -36,6 +36,7 @@ def test_amazon_remove_product_from_cart(signed_in_page, cart_cleanup):
     cart.delete(chosen.asin)
 
     expect(cart.has_item(chosen.asin)).to_have_count(0)
+    cart.confirm_removed(chosen.asin)  # still gone after a fresh load: the removal was really saved
 
 
 @allure.feature("Amazon – Cart")

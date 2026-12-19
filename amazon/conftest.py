@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext
+from playwright.sync_api import Browser, BrowserContext, expect
 
 from amazon.config import amazon_settings
 from amazon.pages.header import AmazonHeader
@@ -87,6 +87,22 @@ def browser_context_args(browser_context_args):
     if state.exists():
         args["storage_state"] = str(state)
     return args
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _suite_banner():
+    log.info("Suite: amazon (%s)", amazon_settings().base_url)
+
+
+@pytest.fixture(autouse=True)
+def _prepare_context(context: BrowserContext):
+    """Replaces the root fixture of the same name, which uses the automationexercise settings (URLs, timeouts,
+    ad blocking). Amazon tests take everything from amazon/settings.yaml."""
+    s = amazon_settings()
+    context.set_default_timeout(s.action_timeout_ms)
+    context.set_default_navigation_timeout(s.navigation_timeout_ms)
+    expect.set_options(timeout=s.assertion_timeout_ms)
+    yield
 
 
 # ---------- order guard (installed on every context) ----------

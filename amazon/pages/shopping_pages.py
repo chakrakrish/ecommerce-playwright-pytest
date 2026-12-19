@@ -7,6 +7,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 from amazon.pages.base import AmazonPage, parse_inr
+from utils.exceptions import PageActionError
 
 
 class SearchResultsPage(AmazonPage):
@@ -116,12 +117,23 @@ class CartPage(AmazonPage):
         self.click(row.locator("input[value='Delete'], [data-action='delete'] input, button[aria-label^='Delete']").first,
                    f"Delete {asin}")
 
+    def confirm_removed(self, asin: str, attempts: int = 5) -> None:
+        """Amazon hides a deleted row at once, but the removal is a background request that closing or leaving the
+        page can cancel. Prove it from a fresh load of the cart (no sleeps: wait for the network to settle, reload)."""
+        for _ in range(attempts):
+            self.page.wait_for_load_state("networkidle")
+            self.open()
+            if asin not in self.asins_in_cart():
+                return
+        raise PageActionError(f"[CartPage] {asin} is still in the cart after deleting it")
+
     def remove_if_present(self, asin: str) -> None:
-        """Best-effort cleanup that touches only the given (test) product."""
+        """Cleanup that touches only the given (test) product, and confirms the removal really happened."""
         self.open()
         if self.has_item(asin).count():
             self.delete(asin)
             expect(self.has_item(asin)).to_have_count(0)
+            self.confirm_removed(asin)
 
     def proceed(self) -> None:
         self.click(self.proceed_to_buy, "Proceed to Buy")
