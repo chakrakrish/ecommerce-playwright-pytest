@@ -1,0 +1,14 @@
+{
+  "primary_product": {
+    "search_term": "Blue Top",
+    "name": "Blue Top",
+    "quantity": 2
+  },
+  "search_terms": ["Blue Top", "Men Tshirt", "Sleeveless Dress"],
+  "nonexistent_search_term": "zzq-no-such-product-9876",
+  "quantity_product": {
+    "search_term": "Men Tshirt",
+    "name": "Men Tshirt",
+    "quantity": 3
+  }
+}

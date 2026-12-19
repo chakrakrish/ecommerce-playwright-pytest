@@ -1,0 +1,41 @@
+name: UI tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      marker:
+        description: "Pytest marker to run (e.g. smoke). Empty = full suite"
+        required: false
+        default: ""
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+      - name: Run tests (parallel)
+        env:
+          MARKER: ${{ github.event.inputs.marker }}  # via env, not inlined in the script, to avoid shell injection
+        run: |
+          if [ -n "$MARKER" ]; then
+            pytest -n 2 -m "$MARKER"
+          else
+            pytest -n 2
+          fi
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: reports/
+          retention-days: 14

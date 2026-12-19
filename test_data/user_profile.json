@@ -1,0 +1,15 @@
+{
+  "_comment": "Static parts of a test user's profile. Name, email and password are generated per test run so tests never collide (also in parallel).",
+  "title": "Mr",
+  "birth_date": "10",
+  "birth_month": "5",
+  "birth_year": "1995",
+  "company": "QA Test Co",
+  "address1": "12 Test Street",
+  "address2": "Near Test Park",
+  "country": "India",
+  "state": "Karnataka",
+  "city": "Bengaluru",
+  "zipcode": "560001",
+  "mobile_number": "9876543210"
+}

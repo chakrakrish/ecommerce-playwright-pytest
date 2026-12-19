@@ -1,0 +1,21 @@
+# Environment settings. Select with:  pytest --env qa   (or ENV=qa)
+# Any value can be overridden by an environment variable (see .env.example).
+default_env: qa
+
+environments:
+  qa:
+    base_url: "https://automationexercise.com"
+    api_base_url: "https://automationexercise.com/api"
+  # Example of a second environment; point it at a staging copy if one exists.
+  staging:
+    base_url: "https://automationexercise.com"
+    api_base_url: "https://automationexercise.com/api"
+
+timeouts_ms:
+  action: 15000        # default wait for clicks, fills, locators
+  navigation: 30000    # page loads
+  assertion: 10000     # expect(...) checks
+
+# Third-party ad / tracking hosts blocked during tests. They are not part of the
+# system under test and are the main source of pop-ups and flakiness on this site.
+blocked_hosts_pattern: "(googlesyndication|doubleclick|googleadservices|adservice\\.google|google-analytics|googletagmanager|fundingchoicesmessages)"
