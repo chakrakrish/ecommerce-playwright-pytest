@@ -229,6 +229,11 @@ The repository holds **two suites**. They are kept separate on purpose:
   says; the only exception is the explicit `--amazon-record` opt-in below), failure screenshots **mask** the header identity, delivery address and payment blocks (`amazon/privacy.py`),
   the page "Aria snapshot" is removed from failure text, and report URLs have no query string. Evidence goes only to the
   git-ignored `reports/` folder. Delete `reports/` after a run you plan to share.
+- **Fresh sign-in needed for checkout:** Amazon only lets a sign-in younger than about 15 minutes go through to
+  checkout. Run `python -m amazon.auth_setup` right before the checkout and happy-flow tests (the end-to-end test,
+  `test_amazon_back_and_forward_from_checkout_keep_the_cart`, and `-m smoke`). With an older session they fail with
+  `ReauthenticationRequiredError` ("Amazon asks for the password again before checkout"), which is a session issue,
+  not a product defect. The other Amazon tests work with an older session.
 - **Robot checks:** Amazon may show a CAPTCHA to automated browsers. In a headed run the test waits (90 s) for you to
   solve it; otherwise it fails with `BotCheckError` ("environment issue, not a product defect").
 
