@@ -21,6 +21,11 @@ class ProductUnavailableError(FrameworkError):
     (live inventory), not a product defect."""
 
 
+class ReauthenticationRequiredError(FrameworkError):
+    """Amazon asks for the password again before checkout (the saved session is too old for a sensitive step).
+    Not a product defect: a person must sign in again with `python -m amazon.auth_setup`."""
+
+
 def parse_inr(text: str) -> float:
     """'₹1,299.00' -> 1299.0 ; '1,299' -> 1299.0"""
     match = re.search(r"[\d,]+(?:\.\d+)?", (text or "").replace("\u00a0", " "))

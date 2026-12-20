@@ -16,7 +16,7 @@ DATA = amazon_data()
 @pytest.mark.regression
 def test_amazon_search_returns_relevant_results(guest_page):
     """Searching a product name returns results whose titles match the brand."""
-    product = DATA["product"]
+    product = DATA["search_check"]
     header = AmazonHeader(guest_page)
     header.open("/")
     header.search(product["search_term"])

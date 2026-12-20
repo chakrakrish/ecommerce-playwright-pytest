@@ -10,11 +10,13 @@ from amazon.config import amazon_data
 from amazon.pages.auth_pages import SignInPage
 from amazon.pages.shopping_pages import CartPage, CheckoutPage
 
-PRODUCT = amazon_data()["product"]
+CANDIDATES = amazon_data()["products"]
 
 
 class _NoTracking:
     """A guest cart belongs to a throw-away session: nothing to clean up or protect."""
+
+    preexisting: set[str] = set()
 
     def track(self, asin: str) -> None:
         pass
@@ -24,7 +26,7 @@ class _NoTracking:
 @pytest.mark.negative
 def test_amazon_guest_proceed_to_buy_requires_sign_in(guest_page):
     """A guest who proceeds to buy is sent to sign-in instead of checkout."""
-    flows.add_product_to_cart(guest_page, PRODUCT["search_term"], PRODUCT["title_keyword"], _NoTracking())
+    flows.add_product_to_cart(guest_page, CANDIDATES, _NoTracking())
     CartPage(guest_page).proceed()
 
     expect(guest_page).to_have_url(re.compile(r"/ap/signin"))
@@ -36,8 +38,8 @@ def test_amazon_guest_proceed_to_buy_requires_sign_in(guest_page):
 @pytest.mark.regression
 def test_amazon_back_and_forward_from_checkout_keep_the_cart(signed_in_page, cart_cleanup):
     """Going back from checkout keeps the product in the cart; going forward returns to checkout."""
-    chosen = flows.add_product_to_cart(signed_in_page, PRODUCT["search_term"], PRODUCT["title_keyword"], cart_cleanup)
-    CartPage(signed_in_page).proceed()
+    chosen = flows.add_product_to_cart(signed_in_page, CANDIDATES, cart_cleanup)
+    CartPage(signed_in_page).proceed_to_checkout()
     expect(signed_in_page).to_have_url(CheckoutPage.URL_PATTERN)
 
     signed_in_page.go_back()

@@ -7,14 +7,14 @@ from amazon import flows
 from amazon.config import amazon_data
 from amazon.pages.shopping_pages import CartPage
 
-PRODUCT = amazon_data()["product"]
+CANDIDATES = amazon_data()["products"]
 
 
 @allure.feature("Amazon – Cart")
 @pytest.mark.regression
 def test_amazon_increasing_quantity_updates_the_cart(signed_in_page, cart_cleanup):
     """Changing quantity from 1 to 2 updates the item quantity and keeps the item price."""
-    chosen = flows.add_product_to_cart(signed_in_page, PRODUCT["search_term"], PRODUCT["title_keyword"], cart_cleanup)
+    chosen = flows.add_product_to_cart(signed_in_page, CANDIDATES, cart_cleanup)
     cart = CartPage(signed_in_page)
     expect(cart.has_item(chosen.asin)).to_have_count(1)
     start_qty = cart.item_quantity(chosen.asin)
@@ -29,7 +29,7 @@ def test_amazon_increasing_quantity_updates_the_cart(signed_in_page, cart_cleanu
 @pytest.mark.regression
 def test_amazon_remove_product_from_cart(signed_in_page, cart_cleanup):
     """Deleting the test product removes it from the active cart."""
-    chosen = flows.add_product_to_cart(signed_in_page, PRODUCT["search_term"], PRODUCT["title_keyword"], cart_cleanup)
+    chosen = flows.add_product_to_cart(signed_in_page, CANDIDATES, cart_cleanup)
     cart = CartPage(signed_in_page)
     expect(cart.has_item(chosen.asin)).to_have_count(1)
 
@@ -44,7 +44,7 @@ def test_amazon_remove_product_from_cart(signed_in_page, cart_cleanup):
 @pytest.mark.regression
 def test_amazon_cart_persists_in_a_new_session(signed_in_page, cart_cleanup, second_session):
     """A product added in one browser session is still in the cart in a new session of the same account."""
-    chosen = flows.add_product_to_cart(signed_in_page, PRODUCT["search_term"], PRODUCT["title_keyword"], cart_cleanup)
+    chosen = flows.add_product_to_cart(signed_in_page, CANDIDATES, cart_cleanup)
 
     page2 = second_session.new_page()  # new browser session, same saved login, order guard installed
     CartPage(page2).open()

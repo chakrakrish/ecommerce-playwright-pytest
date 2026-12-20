@@ -1,6 +1,12 @@
 {
-  "product": {
-    "search_term": "Logitech M331 wireless mouse",
+  "products": [
+    {"search_term": "Logitech B170 wireless mouse", "title_keyword": "B170"},
+    {"search_term": "Amazon Basics USB C cable", "title_keyword": "USB[- ]?C"},
+    {"search_term": "Classmate notebook", "title_keyword": "Classmate"},
+    {"search_term": "Camlin notebook", "title_keyword": "Camlin"}
+  ],
+  "search_check": {
+    "search_term": "Logitech wireless mouse",
     "title_keyword": "Logitech"
   },
   "nonexistent_search_term": "zzqxjv qwplk 98765 nosuchitem",

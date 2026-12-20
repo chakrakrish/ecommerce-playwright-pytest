@@ -229,15 +229,15 @@ def signed_in_page(page):
 
 # ---------- cart safety ----------
 class CartTracker:
-    """Registers every product a test is about to add. Refuses (skips) if the account already had it in its cart,
-    and removes at the end only products it registered."""
+    """Registers every product a test is about to add and removes at the end only those. `preexisting` holds the
+    ASINs the account already had in its cart before the test: the flow never picks (or touches) those."""
 
     def __init__(self, page, preexisting: set[str]):
         self.page, self.preexisting, self.added = page, preexisting, []
 
     def track(self, asin: str) -> None:
         if asin in self.preexisting:
-            pytest.skip(f"Product {asin} is already in the account's cart; the test will not touch the user's own item.")
+            raise UnsafeActionError(f"{asin} was already in the user's cart: refusing to touch it")
         self.added.append(asin)
 
 
