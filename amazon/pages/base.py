@@ -16,6 +16,11 @@ class BotCheckError(FrameworkError):
     """Amazon showed a CAPTCHA / robot check that was not solved. Environment issue, not a product defect."""
 
 
+class ProductUnavailableError(FrameworkError):
+    """The product has no Add to Cart on the live site right now ("Currently unavailable"). Environment issue
+    (live inventory), not a product defect."""
+
+
 def parse_inr(text: str) -> float:
     """'₹1,299.00' -> 1299.0 ; '1,299' -> 1299.0"""
     match = re.search(r"[\d,]+(?:\.\d+)?", (text or "").replace("\u00a0", " "))

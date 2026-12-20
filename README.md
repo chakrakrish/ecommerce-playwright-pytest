@@ -226,7 +226,7 @@ The repository holds **two suites**. They are kept separate on purpose:
   step: nothing is selected there and "Use this payment method" is never clicked.
 - **Privacy of evidence:** the pages show your name, delivery address and payment methods, so
   **video and tracing are forced off** for Amazon tests (also enforced in `amazon/conftest.py`, whatever `pytest.ini`
-  says), failure screenshots **mask** the header identity, delivery address and payment blocks (`amazon/privacy.py`),
+  says; the only exception is the explicit `--amazon-record` opt-in below), failure screenshots **mask** the header identity, delivery address and payment blocks (`amazon/privacy.py`),
   the page "Aria snapshot" is removed from failure text, and report URLs have no query string. Evidence goes only to the
   git-ignored `reports/` folder. Delete `reports/` after a run you plan to share.
 - **Robot checks:** Amazon may show a CAPTCHA to automated browsers. In a headed run the test waits (90 s) for you to
@@ -238,7 +238,19 @@ python -m amazon.auth_setup                 # once, and again when the session e
 python -m pytest amazon/tests --headed --video off --tracing off      # all Amazon tests (13)
 python -m pytest amazon/tests -m smoke --headed --video off --tracing off   # Amazon happy flow only
 ```
-Never run the Amazon suite with video or tracing on, and do not use `-n`.
+Never use pytest's own `--video`/`--tracing` for the Amazon suite (they are forced off), and do not use `-n`.
+
+**Recording the Amazon happy flow (opt-in).** Videos are off by default because Amazon pages show your name, delivery
+address and payment methods, so a recording contains account details. To record on purpose:
+
+```bash
+python -m pytest amazon/tests -m smoke --headed --slowmo 300 --amazon-record
+```
+
+`--amazon-record` records every selected Amazon test (signed-in and guest) and saves each video as
+`reports/amazon/videos/<test_name>.webm` (a test that opens a second browser gets `_2`, …). Tracing stays off and
+failure screenshots stay masked, but **the video is not masked**: keep it private, do not commit or share it, and
+delete `reports/amazon/videos/` afterwards. `reports/` is git-ignored.
 
 ### Amazon scenario coverage
 

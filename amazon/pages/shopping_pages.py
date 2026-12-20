@@ -6,7 +6,7 @@ import re
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
-from amazon.pages.base import AmazonPage, parse_inr
+from amazon.pages.base import AmazonPage, ProductUnavailableError, parse_inr
 from utils.exceptions import PageActionError
 
 
@@ -18,6 +18,7 @@ class SearchResultsPage(AmazonPage):
 
     def result_titles(self, limit: int = 10) -> list[str]:
         """One string per result card (brand label + product title: Amazon renders them as separate headings)."""
+        expect(self.results.nth(limit - 1)).to_be_attached()  # the grid renders progressively: wait for the first `limit` cards
         cards = self.results.all()[:limit]
         return [" ".join(t.strip() for t in card.locator("h2").all_inner_texts()) for card in cards]
 
@@ -45,10 +46,20 @@ class ProductPage(AmazonPage):
         ).first
         self.add_to_cart_button = page.locator("#add-to-cart-button")
         self.cart_count = page.locator("#nav-cart-count")
+        self.unavailable = page.get_by_text(re.compile(r"Currently unavailable", re.I))
         # Optional upsell dialog ("Add to your order": extended warranty). Always declined.
         self.upsell_dialog = page.get_by_role("dialog", name="Add to your order")
         self.upsell_decline = self.upsell_dialog.get_by_role("button", name="No thanks")
         # Never clicked: '#buy-now-button' (1-click purchase) – also blocked by the order guard.
+
+    def ensure_purchasable(self) -> None:
+        """Fail clearly (instead of timing out on the price) when Amazon shows the product as unavailable."""
+        expect(self.title).to_be_visible()
+        if self.add_to_cart_button.count() == 0 and self.unavailable.count():
+            raise ProductUnavailableError(
+                f"'{self.product_title()[:60]}' is currently unavailable on amazon.in (no Add to Cart). "
+                "Live inventory changed – environment issue, not a product defect."
+            )
 
     def product_title(self) -> str:
         return self.title.inner_text().strip()

@@ -64,6 +64,9 @@ def report_dir(suite: str) -> Path:
 # ---------- options & configuration ----------
 def pytest_addoption(parser):
     parser.addoption("--env", action="store", default=None, help="Environment from config/settings.yaml (default: qa)")
+    parser.addoption("--amazon-record", action="store_true", default=False,
+                     help="Amazon suite only: record a video of every Amazon test to reports/amazon/videos/. "
+                          "Opt-in because the video shows account details (name, address). Tracing stays off.")
 
 
 @pytest.hookimpl(tryfirst=True)  # before pytest-html, allure and pytest-playwright read these options

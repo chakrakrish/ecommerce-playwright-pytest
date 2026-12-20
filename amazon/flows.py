@@ -26,6 +26,7 @@ def add_product_to_cart(page: Page, search_term: str, title_keyword: str, tracke
     asin = SearchResultsPage(page).open_result(title_keyword)
     tracker.track(asin)
     product = ProductPage(page)
+    product.ensure_purchasable()
     chosen = ChosenProduct(asin=asin, title=product.product_title(), price=product.product_price())
     product.add_to_cart()
     CartPage(page).open()

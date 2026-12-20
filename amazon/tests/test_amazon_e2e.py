@@ -36,6 +36,7 @@ def test_amazon_signed_in_user_can_add_to_cart_and_reach_checkout(signed_in_page
         asin = results.open_result(PRODUCT["title_keyword"])
         cart_cleanup.track(asin)
         product = ProductPage(page)
+        product.ensure_purchasable()
         title = product.product_title()
         assert re.search(PRODUCT["title_keyword"], title, re.I), f"Opened the wrong product: {title}"
         price = product.product_price()
