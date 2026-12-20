@@ -52,6 +52,7 @@ ecommerce-automation/
 │   ├── api_client.py         # account API: fast test-data setup and cleanup
 │   ├── exceptions.py         # PageActionError, DataSetupError, SiteUnavailableError, UnsafeActionError
 │   ├── helpers.py            # price parsing, exact-text matching
+│   ├── navigation.py         # retries and environment-failure handling
 │   ├── steps.py              # logging + Allure step + PageActionError wrapper shared by pages and components
 │   └── logger.py
 ├── test_data/                # products.json, user_profile.json
@@ -171,7 +172,7 @@ The suite has 17 tests in total.
   the header is a shared component; `flows/` combines pages into business steps, so tests read as
   a short list of actions followed by their own assertions.
 - **Stable locators.** `data-qa` attributes and ids are preferred over text or layout-based selectors.
-- **No fixed sleeps.** Playwright auto-waits and web-first `expect` assertions handle timing.
+- **No fixed sleeps for synchronisation; the only waits are retry backoff and CAPTCHA polling.** Playwright auto-waits and web-first `expect` assertions handle timing.
 - **Script readiness.** The site binds buttons with jQuery, so handler-driven clicks wait for the page load and jQuery first (`ensure_scripts_ready`), reloading once if jQuery failed to load and failing with a clear `PageActionError` if it is still missing.
 - **Busy-site handling.** The demo site answers 503 to the Add-to-cart and Remove AJAX calls under parallel load, and the page then silently does nothing. Those clicks wait for the response, retry a 5xx up to 3 times and fail with the HTTP status if it persists (`click_and_expect_response`).
 - **Environment failures vs product defects.** Page loads that are safe to repeat (`BasePage.open()`, the search and logout, all GETs) are retried up to 2 more times with a 1 s / 2 s backoff when the site answers 5xx **or does not answer at all** (timeout); each retry is logged at WARNING (`Site returned HTTP 503 on <url> – retry 1/2`). Login creates no data, so it is retried once. Sign-up and create-account are never retried: a 5xx or a missing answer there raises `SiteUnavailableError` ("Site returned HTTP <code> on <method> <url>" or "Site did not respond within <n>s to <method> <url>", followed by "environment issue, not a product defect"). Element-not-found, not-visible and not-enabled problems are not environment issues and still raise `PageActionError`.
